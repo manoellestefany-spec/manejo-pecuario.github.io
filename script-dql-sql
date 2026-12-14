@@ -1,0 +1,179 @@
+-- =========================================================================
+-- PROJETO PRÁTICO: SISTEMA DE MANEJO PECUÁRIO
+-- ARQUIVO: script-dql.sql (Consultas, Auditoria e Relatórios Gerenciais - DQL)
+-- =========================================================================
+
+USE manejopecuario;
+
+-- =========================================================================
+-- ETAPA 2 (PARTE A) — INVESTIGAÇÃO PARA SANEAMENTO (UPDATES)
+-- =========================================================================
+
+-- Investigação 1: Localizar pastos que precisam de atualização de status operacional
+SELECT id_pasto, nome_pasto, tipo_capim, status_pasto
+  FROM pasto
+ WHERE id_pasto IN (3, 5);
+-- Resultado encontrado:
+-- id_pasto | nome_pasto                   | tipo_capim | status_pasto
+-- 3        | Piquete Maternidade Sede     | Tifton 85  | Disponível
+-- 5        | Piquete Isolamento Sanitário | Piatã      | Disponível
+
+-- Investigação 2: Localizar animais jovens para conferência de raça e remanejamento de lote
+SELECT id_animal, brinco_identificacao, raca, status_animal, id_lote
+  FROM animal
+ WHERE id_animal IN (1, 2);
+-- Resultado encontrado:
+-- id_animal | brinco_identificacao | raca   | status_animal | id_lote
+-- 1         | BR-1001              | Nelore | Ativo         | 1
+-- 2         | BR-1002              | Nelore | Ativo         | 1
+
+-- Investigação 3: Localizar venda inicial para atualizar condição de pagamento e observação
+SELECT id_venda, data_venda, comprador, valor_total_transacao, forma_pagamento, observacao_comercial
+  FROM venda
+ WHERE comprador LIKE '%Minerva%';
+-- Resultado encontrado:
+-- id_venda | data_venda | comprador                     | valor_total_transacao | forma_pagamento     | observacao_comercial
+-- 1        | 2024-10-05 | Frigorífico Minerva Foods S/A | 4250.00               | PIX / Transferência | Venda padrão de rebanho
+
+-- Investigação 4: Localizar aplicação de vacina reprodutiva, pesagem de desmama e óbito para ajuste fino
+SELECT id_aplicacao, data_aplicacao, dose_ml, id_animal, id_vacina
+  FROM aplicacao_vacina
+ WHERE id_animal = 3;
+-- Resultado encontrado:
+-- id_aplicacao | data_aplicacao | dose_ml | id_animal | id_vacina
+-- 4            | 2024-05-16     | 3.00    | 3         | 1
+
+SELECT id_pesagem, data_pesagem, peso_kg, id_animal
+  FROM pesagem
+ WHERE id_animal = 1 AND data_pesagem = '2024-09-10';
+-- Resultado encontrado:
+-- id_pesagem | data_pesagem | peso_kg | id_animal
+-- 2          | 2024-09-10   | 242.00  | 1
+
+SELECT id_obito, data_obito, motivo, observacao_veterinaria, id_animal
+  FROM obito
+ WHERE id_animal = 11;
+-- Resultado encontrado:
+-- id_obito | data_obito | motivo                                | observacao_veterinaria                        | id_animal
+-- 1        | 2024-07-03 | carbúnculo sintomático (Quarto inchado)| Animal encontrado já sem vida próximo à mata  | 11
+
+
+-- =========================================================================
+-- ETAPA 2 (PARTE B) — INVESTIGAÇÃO PARA EXPURGO (DELETES)
+-- =========================================================================
+
+-- Investigação 5: Verificar pesagem com leitura inconsistente na mesma data de lote
+SELECT id_pesagem, data_pesagem, peso_kg, id_animal
+  FROM pesagem
+ WHERE id_animal = 8;
+-- Resultado encontrado (Tabela filha sem dependentes; exclusão direta segura):
+-- id_pesagem | data_pesagem | peso_kg | id_animal
+-- 6          | 2024-08-15   | 520.00  | 8
+
+-- Investigação 6: Verificar aplicação de vacina lançada indevidamente para animal de recria
+SELECT id_aplicacao, data_aplicacao, dose_ml, id_animal, id_vacina
+  FROM aplicacao_vacina
+ WHERE id_animal = 10;
+-- Resultado encontrado (Tabela associativa sem dependentes; exclusão direta segura):
+-- id_aplicacao | data_aplicacao | dose_ml | id_animal | id_vacina
+-- 6            | 2024-05-20     | 2.00    | 10        | 5
+
+-- Investigação 7: Verificar venda cancelada e suas dependências na tabela filha 'animal'
+SELECT v.id_venda, v.data_venda, v.comprador, v.valor_total_transacao,
+       a.id_animal, a.brinco_identificacao, a.status_animal
+  FROM venda v
+  LEFT JOIN animal a ON v.id_venda = a.id_venda
+ WHERE v.comprador = 'Fazenda Reunidas Ouro Verde';
+-- Resultado encontrado (Possui dependência FK em 'animal': id_animal = 9):
+-- Ordem de execução: 1º UPDATE em 'animal' (desvincular id_venda) -> 2º DELETE em 'venda'.
+-- id_venda | data_venda | comprador                   | valor_total_transacao | id_animal | brinco_identificacao | status_animal
+-- 5        | 2024-11-15 | Fazenda Reunidas Ouro Verde | 4320.00               | 9         | BR-1009              | Vendido
+
+
+-- =========================================================================
+-- ETAPA 3: RELATÓRIOS GERENCIAIS E ANÁLISES CRUZADAS
+-- =========================================================================
+
+-- -------------------------------------------------------------------------
+-- 3.1. Relatório de Cruzamento Completo (INNER JOIN + ORDER BY)
+-- Pergunta de Negócio: Quais são os detalhes completos das vendas concluídas
+-- pela fazenda, identificando o comprador, a data da negociação, o brinco e
+-- a raça do animal comercializado, o lote de origem e o valor faturado,
+-- ordenados pelas vendas mais recentes e de maior valor?
+-- -------------------------------------------------------------------------
+SELECT
+    v.data_venda AS 'Data da Venda',
+    v.comprador AS 'Comprador',
+    v.forma_pagamento AS 'Forma de Pagamento',
+    a.brinco_identificacao AS 'Brinco',
+    a.raca AS 'Raça',
+    l.nome_lote AS 'Lote de Origem',
+    v.valor_total_transacao AS 'Valor (R$)'
+FROM venda v
+INNER JOIN animal a ON v.id_venda = a.id_venda
+INNER JOIN lote l ON a.id_lote = l.id_lote
+ORDER BY v.data_venda DESC, v.valor_total_transacao DESC;
+
+-- Resultado tabular retornado (após saneamento):
+-- Data da Venda | Comprador                       | Forma de Pagamento  | Brinco  | Raça     | Lote de Origem            | Valor (R$)
+-- 2024-11-02    | Frigorífico Marfrig Global      | PIX / Transferência | BR-1008 | Tabapuã  | Lote Boi Gordo Terminação | 4600.00
+-- 2024-10-20    | Agropecuária Boa Esperança Ltda | PIX / Transferência | BR-1007 | Nelore   | Lote Boi Gordo Terminação | 4150.00
+-- 2024-10-12    | Frigorífico JBS Unidade Sul     | PIX / Transferência | BR-1006 | Brahman  | Lote Boi Gordo Terminação | 4480.00
+-- 2024-10-05    | Frigorífico Minerva Foods S/A   | Boleto 30 Dias      | BR-1005 | Nelore   | Lote Boi Gordo Terminação | 4250.00
+
+
+-- -------------------------------------------------------------------------
+-- 3.2. Relatório de Ociosidade ou Pendências (LEFT JOIN + WHERE ... IS NULL)
+-- Pergunta de Negócio: Quais animais ativos no rebanho ainda não passaram por
+-- nenhuma pesagem registrada na balança, exibindo também o lote e o pasto
+-- onde se encontram, ordenados alfabeticamente pelo brinco?
+-- -------------------------------------------------------------------------
+SELECT
+    a.brinco_identificacao AS 'Brinco',
+    a.raca AS 'Raça',
+    a.sexo AS 'Sexo',
+    l.nome_lote AS 'Lote Atual',
+    p.nome_pasto AS 'Pasto Alocado'
+FROM animal a
+INNER JOIN lote l ON a.id_lote = l.id_lote
+INNER JOIN pasto p ON l.id_pasto = p.id_pasto
+LEFT JOIN pesagem pes ON a.id_animal = pes.id_animal
+WHERE a.status_animal = 'Ativo'
+  AND pes.id_pesagem IS NULL
+ORDER BY a.brinco_identificacao ASC;
+
+-- Resultado tabular retornado (após saneamento):
+-- Brinco  | Raça      | Sexo | Lote Atual                | Pasto Alocado
+-- BR-1002 | Nelore    | F    | Lote Recria Novilhas      | Invernada do Córrego Fundo
+-- BR-1003 | Nelore    | F    | Lote Matrizes Nelore PO   | Pasto Alto da Serra
+-- BR-1004 | Angus     | F    | Lote Matrizes Nelore PO   | Pasto Alto da Serra
+-- BR-1009 | Nelore    | M    | Lote Boi Gordo Terminação | Invernada Baixada Verde
+-- BR-1010 | Senepol   | F    | Lote Recria Novilhas      | Invernada do Córrego Fundo
+
+
+-- -------------------------------------------------------------------------
+-- 3.3. Relatório de Indicadores e Agrupamento (INNER JOIN + GROUP BY + Agregações)
+-- Pergunta de Negócio: Qual é o volume total de animais cadastrados, a média
+-- de capacidade máxima e o total de animais ativos por pasto e tipo de capim,
+-- ordenados do maior rebanho para o menor?
+-- -------------------------------------------------------------------------
+SELECT
+    p.nome_pasto AS 'Pasto / Invernada',
+    p.tipo_capim AS 'Tipo de Capim',
+    p.status_pasto AS 'Status do Pasto',
+    COUNT(a.id_animal) AS 'Total de Animais Registrados',
+    SUM(CASE WHEN a.status_animal = 'Ativo' THEN 1 ELSE 0 END) AS 'Animais Ativos',
+    ROUND(AVG(l.capacidade_maxima), 0) AS 'Capacidade Média do Lote'
+FROM pasto p
+INNER JOIN lote l ON p.id_pasto = l.id_pasto
+INNER JOIN animal a ON l.id_lote = a.id_lote
+GROUP BY p.id_pasto, p.nome_pasto, p.tipo_capim, p.status_pasto
+ORDER BY `Total de Animais Registrados` DESC;
+
+-- Resultado tabular retornado (após saneamento):
+-- Pasto / Invernada                         | Tipo de Capim        | Status do Pasto | Total de Animais Registrados | Animais Ativos | Capacidade Média do Lote
+-- Invernada Baixada Verde                   | Brachiaria Decumbens | Disponível      | 5                            | 1              | 80
+-- Piquete Isolamento Sanitário e Quarentena | Piatã                | Em Descanso     | 4                            | 0              | 15
+-- Invernada do Córrego Fundo                | Brachiaria Brizantha | Disponível      | 3                            | 2              | 45
+-- Pasto Alto da Serra                       | Panicum Mombaça      | Disponível      | 2                            | 2              | 60
+-- Piquete Maternidade Sede                  | Tifton 85            | Manutenção      | 1                            | 1              | 50
