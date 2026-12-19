@@ -28,11 +28,4 @@
 
 * **Modelo lógico/ físico (EER Workbench):** <img width="626" height="843" alt="Captura de tela 2026-11-24 093953" src="https://github.com/user-attachments/assets/eae62963-d3a0-4621-8b7f-d23acd10a0f1" />
 
-  
-## Scripts SQL 
-* **Estrutura do Banco(DDL):**[script.ddl.sql](https://github.com/user-attachments/files/35331463/script.ddl.sql)
- 
-* **Povoamento de Dados por Cenários (DML):** [script.dml.sql](https://github.com/user-attachments/files/35331488/script.dml.sql)
-
-
 
