@@ -1,12 +1,13 @@
 -- =========================================================================
 -- PROJETO PRÁTICO: SISTEMA DE MANEJO PECUÁRIO
--- ARQUIVO: script-dql.sql (Consultas, Auditoria e Relatórios Gerenciais - DQL)
+-- ARQUIVO: script-dql.sql (Consultas, Auditoria e Relatórios)
 -- =========================================================================
 
 USE manejopecuario;
 
 -- =========================================================================
--- ETAPA 2 (PARTE A) — INVESTIGAÇÃO PARA SANEAMENTO (UPDATES)
+-- ETAPA 2 (PARTE A) — INVESTIGANDO ANTES DE DAR UPDATE
+-- Fiz esses SELECTs primeiro para ter certeza dos IDs exatos antes de mexer nos dados.
 -- =========================================================================
 
 -- Investigação 1: Localizar pastos que precisam de atualização de status operacional
@@ -59,10 +60,11 @@ SELECT id_obito, data_obito, motivo, observacao_veterinaria, id_animal
 
 
 -- =========================================================================
--- ETAPA 2 (PARTE B) — INVESTIGAÇÃO PARA EXPURGO (DELETES)
+-- ETAPA 2 (PARTE B) — INVESTIGAÇÃO ANTES DE DAR DELETE
+-- Aqui eu vejo o ID exato e se tem alguma tabela filha dependendo dele.
 -- =========================================================================
 
--- Investigação 5: Verificar pesagem com leitura inconsistente na mesma data de lote
+-- Investigação 5: Pesagem duplicada/incorreta do boi 8 (sem dependentes, posso apagar direto)
 SELECT id_pesagem, data_pesagem, peso_kg, id_animal
   FROM pesagem
  WHERE id_animal = 8;
@@ -70,7 +72,7 @@ SELECT id_pesagem, data_pesagem, peso_kg, id_animal
 -- id_pesagem | data_pesagem | peso_kg | id_animal
 -- 6          | 2024-08-15   | 520.00  | 8
 
--- Investigação 6: Verificar aplicação de vacina lançada indevidamente para animal de recria
+-- Investigação 6: Vacina lançada errada para o boi 10 (sem dependentes, posso apagar direto)
 SELECT id_aplicacao, data_aplicacao, dose_ml, id_animal, id_vacina
   FROM aplicacao_vacina
  WHERE id_animal = 10;
@@ -78,7 +80,9 @@ SELECT id_aplicacao, data_aplicacao, dose_ml, id_animal, id_vacina
 -- id_aplicacao | data_aplicacao | dose_ml | id_animal | id_vacina
 -- 6            | 2024-05-20     | 2.00    | 10        | 5
 
--- Investigação 7: Verificar venda cancelada e suas dependências na tabela filha 'animal'
+-- Investigação 7: 
+-- Venda cancelada: usei LEFT JOIN pra descobrir se tinha algum boi preso nessa venda.
+-- Achei o BR-1009 (id 9)! Por isso precisei dar UPDATE nele antes de apagar a venda 5.
 SELECT v.id_venda, v.data_venda, v.comprador, v.valor_total_transacao,
        a.id_animal, a.brinco_identificacao, a.status_animal
   FROM venda v
@@ -91,15 +95,14 @@ SELECT v.id_venda, v.data_venda, v.comprador, v.valor_total_transacao,
 
 
 -- =========================================================================
--- ETAPA 3: RELATÓRIOS GERENCIAIS E ANÁLISES CRUZADAS
+-- ETAPA 3: RELATÓRIOS GERENCIAIS 
 -- =========================================================================
 
 -- -------------------------------------------------------------------------
 -- 3.1. Relatório de Cruzamento Completo (INNER JOIN + ORDER BY)
--- Pergunta de Negócio: Quais são os detalhes completos das vendas concluídas
--- pela fazenda, identificando o comprador, a data da negociação, o brinco e
--- a raça do animal comercializado, o lote de origem e o valor faturado,
--- ordenados pelas vendas mais recentes e de maior valor?
+-- Pergunta de negócio: Quais foram as vendas concluídas, qual boi saiu em cada uma e
+-- de que lote ele veio? Ordenei da venda mais recente para mais antiga e,
+-- se empatar na data, da mais cara pra mais barata.
 -- -------------------------------------------------------------------------
 SELECT
     v.data_venda AS 'Data da Venda',
@@ -124,9 +127,9 @@ ORDER BY v.data_venda DESC, v.valor_total_transacao DESC;
 
 -- -------------------------------------------------------------------------
 -- 3.2. Relatório de Ociosidade ou Pendências (LEFT JOIN + WHERE ... IS NULL)
--- Pergunta de Negócio: Quais animais ativos no rebanho ainda não passaram por
--- nenhuma pesagem registrada na balança, exibindo também o lote e o pasto
--- onde se encontram, ordenados alfabeticamente pelo brinco?
+-- Pergunta de Negócio: Quais animais ainda ativos na fazenda nunca foram pesados?
+-- Usei LEFT JOIN pra manter todos os bois ativos mesmo sem pesagem, e
+-- depois filtrei só onde id_pesagem veio NULL (ou seja, quem falta pesar).
 -- -------------------------------------------------------------------------
 SELECT
     a.brinco_identificacao AS 'Brinco',
@@ -152,10 +155,12 @@ ORDER BY a.brinco_identificacao ASC;
 
 
 -- -------------------------------------------------------------------------
--- 3.3. Relatório de Indicadores e Agrupamento (INNER JOIN + GROUP BY + Agregações)
--- Pergunta de Negócio: Qual é o volume total de animais cadastrados, a média
--- de capacidade máxima e o total de animais ativos por pasto e tipo de capim,
--- ordenados do maior rebanho para o menor?
+-- 3.3. Relatório de Indicadores por Pasto (GROUP BY + COUNT, SUM e AVG)
+-- Pergunta de negócio: Quantos animais no total já passaram por cada pasto e quantos
+-- ainda estão ativos lá hoje?
+-- Na Invernada Baixada Verde, por exemplo, deram 5 no total e só 1 ativo
+-- porque 4 bois foram vendidos e só o BR-1009 voltou a ficar ativo quando
+-- a venda 5 foi cancelada.
 -- -------------------------------------------------------------------------
 SELECT
     p.nome_pasto AS 'Pasto / Invernada',
